@@ -4,11 +4,13 @@ from supabase import create_client, Client
 from fastapi import FastAPI, HTTPException, Header, Response
 from pydantic import BaseModel
 from fastapi import Depends
-
+from fastapi.security import HTTPBearer
 
 load_dotenv()
 
 app = FastAPI()
+security_scheme = HTTPBearer()
+
 
 class AuthCredentials(BaseModel):
     email: str
@@ -41,14 +43,14 @@ def get_current_user(authorization: str = Header(None)):
 def read_root():
     return {"message": "Server running with Supabase"}
 
-@app.get("/public/info")
+@app.get("/public/info", summary="Read public, open data")
 def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
 
-@app.get("/protected/profile")
-def get_profile(user = Depends(get_current_user)):
+@app.get("/protected/profile", summary="Read the logged-in user's profile")
+def get_profile(user = Depends(get_current_user), _=Depends(security_scheme)):
     return {
         "id": user.id,
         "email": user.email,
@@ -56,12 +58,11 @@ def get_profile(user = Depends(get_current_user)):
     }
 
 @app.get("/protected/dashboard")
-def get_dashboard(user = Depends(get_current_user)):
+def get_dashboard(user = Depends(get_current_user), _=Depends(security_scheme)):
     return {"message": f"Welcome to your dashboard, {user.email}"}
 
 
-
-@app.post("/auth/signup", status_code=201)
+@app.post("/auth/signup", status_code=201, summary="Create a new user account")
 def signup(credentials: AuthCredentials):
     if not credentials.email.strip() or not credentials.password.strip():
         raise HTTPException(status_code=400, detail="Email and password are required")
@@ -76,7 +77,7 @@ def signup(credentials: AuthCredentials):
 
     return {"user": result.user}
 
-@app.post("/auth/login")
+@app.post("/auth/login", summary="Authenticate and receive a JWT")
 def login(credentials: AuthCredentials):
     if not credentials.email.strip() or not credentials.password.strip():
         raise HTTPException(status_code=400, detail="Email and password are required")
@@ -94,8 +95,8 @@ def login(credentials: AuthCredentials):
         "refresh_token": result.session.refresh_token
     }
 
-@app.post("/auth/logout", status_code=204)
-def logout(user = Depends(get_current_user)):
+@app.post("/auth/logout", status_code=204, summary="End the current session")
+def logout(user = Depends(get_current_user), _=Depends(security_scheme)):
     supabase.auth.sign_out()
     return Response(status_code=204)
 
