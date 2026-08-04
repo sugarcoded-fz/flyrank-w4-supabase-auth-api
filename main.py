@@ -1,8 +1,10 @@
 import os
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Response
 from pydantic import BaseModel
+from fastapi import Depends
+
 
 load_dotenv()
 
@@ -17,18 +19,8 @@ supabase: Client = create_client(
     os.environ["SUPABASE_KEY"]
 )
 
-@app.get("/")
-def read_root():
-    return {"message": "Server running with Supabase"}
 
-@app.get("/public/info")
-def public_info():
-    return {"message": "Welcome stranger! This info is public."}
-
-
-
-@app.get("/protected/profile")
-def get_profile(authorization: str = Header(None)):
+def get_current_user(authorization: str = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Access token required")
 
@@ -42,12 +34,30 @@ def get_profile(authorization: str = Header(None)):
     if result is None or result.user is None:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    user = result.user
+    return result.user
+
+
+@app.get("/")
+def read_root():
+    return {"message": "Server running with Supabase"}
+
+@app.get("/public/info")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+
+@app.get("/protected/profile")
+def get_profile(user = Depends(get_current_user)):
     return {
         "id": user.id,
         "email": user.email,
         "created_at": user.created_at
     }
+
+@app.get("/protected/dashboard")
+def get_dashboard(user = Depends(get_current_user)):
+    return {"message": f"Welcome to your dashboard, {user.email}"}
 
 
 
@@ -83,3 +93,9 @@ def login(credentials: AuthCredentials):
         "access_token": result.session.access_token,
         "refresh_token": result.session.refresh_token
     }
+
+@app.post("/auth/logout", status_code=204)
+def logout(user = Depends(get_current_user)):
+    supabase.auth.sign_out()
+    return Response(status_code=204)
+
