@@ -1,7 +1,7 @@
 import os
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel
 
 load_dotenv()
@@ -20,6 +20,19 @@ supabase: Client = create_client(
 @app.get("/")
 def read_root():
     return {"message": "Server running with Supabase"}
+
+@app.get("/public/info")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+@app.get("/protected/profile")
+def get_profile(authorization: str = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Access token required")
+
+    token = authorization.split(" ")[1]
+    return {"message": "Token received (not yet verified)", "token_preview": token[:10] + "..."}
+
 
 
 @app.post("/auth/signup", status_code=201)
