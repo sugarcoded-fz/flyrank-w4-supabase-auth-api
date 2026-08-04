@@ -1,11 +1,16 @@
 import os
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 
 load_dotenv()
 
 app = FastAPI()
+
+class AuthCredentials(BaseModel):
+    email: str
+    password: str
 
 supabase: Client = create_client(
     os.environ["SUPABASE_URL"],
@@ -15,3 +20,37 @@ supabase: Client = create_client(
 @app.get("/")
 def read_root():
     return {"message": "Server running with Supabase"}
+
+
+@app.post("/auth/signup", status_code=201)
+def signup(credentials: AuthCredentials):
+    if not credentials.email.strip() or not credentials.password.strip():
+        raise HTTPException(status_code=400, detail="Email and password are required")
+
+    try:
+        result = supabase.auth.sign_up({
+            "email": credentials.email,
+            "password": credentials.password
+        })
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return {"user": result.user}
+
+@app.post("/auth/login")
+def login(credentials: AuthCredentials):
+    if not credentials.email.strip() or not credentials.password.strip():
+        raise HTTPException(status_code=400, detail="Email and password are required")
+
+    try:
+        result = supabase.auth.sign_in_with_password({
+            "email": credentials.email,
+            "password": credentials.password
+        })
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid login credentials")
+
+    return {
+        "access_token": result.session.access_token,
+        "refresh_token": result.session.refresh_token
+    }
